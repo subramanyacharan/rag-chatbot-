@@ -25,11 +25,15 @@ class FactRetriever:
             "CHUNKS_FILE", "data/chunks/all_tagged_chunks.json"
         )
         self._chunks = None
+        self._loaded_mtime = None
 
     def _load(self) -> list:
-        if self._chunks is None:
+        """Reload when the daily refresh replaces the chunks file."""
+        mtime = os.path.getmtime(self.chunks_file)
+        if self._chunks is None or mtime != self._loaded_mtime:
             with open(self.chunks_file, encoding="utf-8") as handle:
                 self._chunks = json.load(handle)
+            self._loaded_mtime = mtime
             logging.info("Loaded %d fact chunks from %s", len(self._chunks), self.chunks_file)
         return self._chunks
 

@@ -36,3 +36,14 @@ def test_retrieve_context(tmp_path):
     assert "218.42" in results[0]["text"]
     assert results[0]["metadata"]["source_url"] == "url1"
     assert results[0]["distance"] == 0.1
+
+
+def test_daily_chunks_file_still_answers():
+    """The scheduled refresh writes this file. The API must keep reading it."""
+    retriever = FactRetriever()
+    results = retriever.retrieve_context("What is the expense ratio of HDFC Mid Cap Fund?")
+    assert results
+    assert any("expense ratio" in item["text"].lower() for item in results)
+    assert all(
+        item["metadata"]["fund_slug"] == "hdfc-mid-cap-fund-direct-growth" for item in results
+    )
