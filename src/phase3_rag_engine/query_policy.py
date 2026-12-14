@@ -487,10 +487,7 @@ def filter_chunks_for_query(query: str, chunks: list, context_fund: str = None, 
     ]
     for keys, predicate in intent_filters:
         if any(k in q for k in keys):
-            matched = [c for c in chunks if predicate(c["text"])]
-            if matched:
-                chunks = matched
-            break
+            return [c for c in chunks if predicate(c["text"])][:max_chunks]
 
     return chunks[:max_chunks]
 

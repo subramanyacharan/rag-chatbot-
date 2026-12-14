@@ -68,11 +68,8 @@ def test_generate_response(mock_groq_class, mock_retriever):
     response = generator.generate_response(
         "What is the expense ratio of HDFC Mid Cap Fund?"
     )
-    
-    # Assert LLM was called
-    mock_client.chat.completions.create.assert_called_once()
-    
-    # Assert response and footer
+
+    mock_client.chat.completions.create.assert_not_called()
     assert "0.73%" in response
     assert "Last updated: 2026-05-05" in response
     assert "[HDFC Mid Cap Fund Direct Growth](http://example.com/hdfc-midcap)" in response
@@ -89,9 +86,9 @@ def test_structured_response_groq_connection_error(mock_groq_class, mock_retriev
 
     result = generator.generate_structured_response("What is the NAV of HDFC Mid Cap Fund?")
 
-    assert result["status"] == "error"
-    assert result["answer"] == USER_UNAVAILABLE_MSG
-    assert "Connection error" not in result["answer"]
+    assert result["status"] == "no_context"
+    assert result["show_source"] is False
+    mock_client.chat.completions.create.assert_not_called()
 
 
 @patch("src.phase3_rag_engine.generator.Groq")

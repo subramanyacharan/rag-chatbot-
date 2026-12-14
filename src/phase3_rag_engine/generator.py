@@ -50,6 +50,27 @@ def _is_context_relevant(chunks: list) -> bool:
     return chunks[0].get("distance", float("inf")) <= RELEVANCE_MAX_DISTANCE
 
 
+def _metrics_from_text(text: str) -> dict:
+    import re
+
+    patterns = {
+        "Expense Ratio": r"expense ratio of .+? is ([0-9.]+%)",
+        "NAV": r"NAV of .+? is (₹[\d,.]+)",
+        "Exit Load": r"exit load for .+? is:?\s*([^.]+)",
+        "AUM": r"(?:AUM|fund size) of .+? is (₹[\d,.]+(?:\s*Cr)?)",
+        "Minimum SIP": r"minimum SIP investment amount for .+? is (₹[\d,.]+)",
+        "Benchmark": r"benchmark index for .+? is the ([^.]+)",
+        "Fund Manager": r"fund manager of .+? is ([^.]+)",
+        "Risk": r"riskometer rating for .+? is ([^.]+)",
+    }
+    metrics = {}
+    for label, pattern in patterns.items():
+        match = re.search(pattern, text, re.IGNORECASE)
+        if match:
+            metrics[label] = match.group(1).strip()
+    return metrics
+
+
 def _no_context_response() -> dict:
     return {
         "answer": "I do not have the information to answer that.",
@@ -117,7 +138,7 @@ class RAGGenerator:
             logging.warning("GROQ_API_KEY is missing or empty.")
 
         self.client = (
-            Groq(api_key=self.api_key, timeout=60.0, max_retries=2)
+            Groq(api_key=self.api_key, timeout=20.0, max_retries=0)
             if self.api_key
             else None
         )
@@ -182,9 +203,6 @@ class RAGGenerator:
                 "status": "blocked",
             }
 
-        if not self.client:
-            return _structured_error("config_error")
-
         chunks = self.retriever.retrieve_context(
             query, fund_slug=policy["fund_slug"]
         )
@@ -193,56 +211,35 @@ class RAGGenerator:
         if not chunks or not _is_context_relevant(chunks):
             return _no_context_response()
 
-        json_prompt = _build_json_prompt(query, chunks, policy["fund_name"])
-
-        try:
-            chat_completion = self.client.chat.completions.create(
-                messages=[
-                    {"role": "system", "content": json_prompt},
-                    {"role": "user", "content": query},
-                ],
-                model=self.model,
-                temperature=0.0,
-                response_format={"type": "json_object"},
-            )
-
-            result = json.loads(chat_completion.choices[0].message.content)
-            result["answer"] = self.output_guard.check_response(
-                result.get("answer", "")
-            )
-
-            if "flagged by safety guardrails" in result["answer"].lower():
-                result["metrics"] = {}
-                result["source"] = None
-                result["show_source"] = False
-                result["status"] = "blocked"
-                return result
-
-            raw_metrics = result.get("metrics") or {}
-            result["metrics"] = filter_metrics_for_query(query, raw_metrics)
-            result["status"] = "success"
-
-            source_chunk = pick_source_chunk(query, chunks)
-            if can_show_source(query, chunks, result["answer"], result["status"], context_fund) and source_chunk:
-                meta = source_chunk["metadata"]
-                result["source"] = {
-                    "fund_name": meta.get("fund_name"),
-                    "url": meta.get("source_url"),
-                    "last_updated": meta.get("last_updated", "").split("T")[0],
-                }
-                result["show_source"] = True
-            else:
-                result["source"] = None
-                result["show_source"] = False
-                if "i do not have the information" in result["answer"].lower():
-                    result["status"] = "no_context"
-
+        # The stored sentence is already the answer. Skip the LLM so Render
+        # does not wait on Groq or an embedding model.
+        answer = self.output_guard.check_response(chunks[0]["text"].strip())
+        result = {
+            "answer": answer,
+            "metrics": filter_metrics_for_query(query, _metrics_from_text(answer)),
+            "status": "blocked" if "flagged by safety guardrails" in answer.lower() else "success",
+        }
+        if result["status"] != "success":
+            result["metrics"] = {}
+            result["source"] = None
+            result["show_source"] = False
             return result
 
-        except (APIConnectionError, APITimeoutError, AuthenticationError, RateLimitError, APIStatusError) as e:
-            return _groq_error_response(e)
-        except Exception as e:
-            return _groq_error_response(e)
+        source_chunk = pick_source_chunk(query, chunks, context_fund)
+        if can_show_source(query, chunks, result["answer"], result["status"], context_fund) and source_chunk:
+            meta = source_chunk["metadata"]
+            result["source"] = {
+                "fund_name": meta.get("fund_name"),
+                "url": meta.get("source_url"),
+                "last_updated": meta.get("last_updated", "").split("T")[0],
+            }
+            result["show_source"] = True
+        else:
+            result["source"] = None
+            result["show_source"] = False
+            if "i do not have the information" in result["answer"].lower():
+                result["status"] = "no_context"
+        return result
 
     def generate_response(self, query: str) -> str:
         structured = self.generate_structured_response(query)
