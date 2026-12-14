@@ -10,6 +10,20 @@ from src.phase3_rag_engine.query_policy import (
 def test_greeting():
     assert is_off_topic("hello") is False
     assert classify_query("hello")["kind"] == "greeting"
+    assert classify_query("hi'")["kind"] == "greeting"
+    assert classify_query("hi'")["show_source"] is False
+
+
+def test_greeting_does_not_load_retriever():
+    from src.phase3_rag_engine.generator import RAGGenerator
+
+    generator = RAGGenerator(retriever=None)
+    generator._retriever = None
+    result = generator.generate_structured_response("hi'")
+    assert result["status"] == "success"
+    assert "Hello" in result["answer"]
+    assert result["show_source"] is False
+    assert generator._retriever is None
 
 
 def test_needs_fund_without_name():

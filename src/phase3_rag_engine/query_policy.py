@@ -149,13 +149,41 @@ def is_off_topic(query: str, context_fund: str = None) -> bool:
     return False
 
 
+_GREETING_PHRASES = {
+    "hi",
+    "hii",
+    "hiii",
+    "hello",
+    "hey",
+    "hey there",
+    "hi there",
+    "hello there",
+    "greetings",
+    "good morning",
+    "good afternoon",
+    "good evening",
+    "yo",
+    "howdy",
+    "thanks",
+    "thank you",
+    "bye",
+    "goodbye",
+}
+
+
+def _letters_only(query: str) -> str:
+    return re.sub(r"[^a-z\s]", "", query.lower()).strip()
+
+
 def is_greeting(query: str) -> bool:
-    """Check if query is a simple greeting."""
-    q = query.lower().strip()
+    """Check if query is a simple greeting, including punctuation like hi' or hi!."""
+    q = _letters_only(query)
     if not q:
         return False
+    if q in _GREETING_PHRASES:
+        return True
     for pattern in GREETING_PATTERNS:
-        if re.search(pattern, q):
+        if re.search(pattern, query.lower().strip()):
             return True
     return False
 

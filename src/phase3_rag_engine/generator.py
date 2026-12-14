@@ -106,7 +106,8 @@ Return EXACTLY this JSON (omit metric keys you were not asked about):
 
 class RAGGenerator:
     def __init__(self, retriever=None, model="llama-3.1-8b-instant"):
-        self.retriever = retriever or FactRetriever()
+        # Load the embedding model only when a fund-specific query needs retrieval.
+        self._retriever = retriever
         self.model = model
         self.input_guard = InputGuard()
         self.output_guard = OutputGuard()
@@ -120,6 +121,12 @@ class RAGGenerator:
             if self.api_key
             else None
         )
+
+    @property
+    def retriever(self):
+        if self._retriever is None:
+            self._retriever = FactRetriever()
+        return self._retriever
 
     def generate_structured_response(self, query: str, context_fund: str = None) -> dict:
         is_safe, msg = self.input_guard.check_query(query, context_fund)
@@ -158,11 +165,21 @@ class RAGGenerator:
 
         if policy["kind"] == "needs_fund":
             return {
-                "answer": _available_funds_hint(),
+                "answer": policy.get("reason") or _available_funds_hint(),
                 "metrics": {},
                 "source": None,
                 "show_source": False,
                 "status": "needs_fund",
+            }
+
+        if policy["kind"] != "fund_specific":
+            return {
+                "answer": policy.get("reason")
+                or "I can only answer factual questions about specific HDFC mutual funds.",
+                "metrics": {},
+                "source": None,
+                "show_source": False,
+                "status": "blocked",
             }
 
         if not self.client:
