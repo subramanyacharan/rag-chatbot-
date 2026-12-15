@@ -33,12 +33,29 @@ function sessionTitleFromQuery(query) {
   return trimmed.length > 36 ? `${trimmed.slice(0, 36)}…` : trimmed;
 }
 
+const EXAMPLE_QUERIES = [
+  'What is the NAV of HDFC Mid Cap Fund?',
+  'What is the expense ratio of HDFC ELSS Tax Saver Fund?',
+  'Who is the fund manager of HDFC Focused Fund?',
+  'What is the exit load of HDFC Large Cap Fund?',
+  'What is the minimum SIP for HDFC Equity Fund?',
+];
+
+const MARKET_SNAPSHOT = [
+  { fund: 'HDFC Mid Cap Fund', nav: '₹233.35', expense: '0.73%', risk: 'Very High' },
+  { fund: 'HDFC Large Cap Fund', nav: '₹1,300.15', expense: '1.00%', risk: 'Very High' },
+  { fund: 'HDFC Equity Fund', nav: '₹2,472.98', expense: '0.74%', risk: 'Very High' },
+  { fund: 'HDFC Focused Fund', nav: '₹291.97', expense: '0.82%', risk: 'Very High' },
+  { fund: 'HDFC ELSS Tax Saver', nav: '₹1,605.83', expense: '1.18%', risk: 'Very High' },
+];
+
 function App() {
   const initialSession = useRef(createSession());
   const [sessions, setSessions] = useState([initialSession.current]);
   const [activeSessionId, setActiveSessionId] = useState(initialSession.current.id);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [view, setView] = useState('chat');
   const scrollRef = useRef(null);
 
   const activeSession =
@@ -78,6 +95,7 @@ function App() {
     setSessions((prev) => [session, ...prev]);
     setActiveSessionId(session.id);
     setQuery('');
+    setView('chat');
   };
 
   const handleCloseSession = (sessionId, e) => {
@@ -96,12 +114,13 @@ function App() {
     });
   };
 
-  const handleSend = async (e) => {
-    if (e) e.preventDefault();
-    if (!query.trim() || loading) return;
+  const handleSend = async (e, presetQuery) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const currentQuery = (typeof presetQuery === 'string' ? presetQuery : query).trim();
+    if (!currentQuery || loading) return;
 
-    const userMsg = { role: 'user', content: query };
-    const currentQuery = query;
+    setView('chat');
+    const userMsg = { role: 'user', content: currentQuery };
     updateActiveSession((prev) => [...prev, userMsg], currentQuery);
     setQuery('');
     setLoading(true);
@@ -241,7 +260,7 @@ function App() {
             <Database className="w-5 h-5 text-mint" />
           </div>
           <div>
-            <h1 className="text-sm font-bold text-mint">RAG Insights</h1>
+            <h1 className="text-sm font-bold text-mint">Fund Insights</h1>
             <p className="text-[10px] text-white/40">Source: Groww Facts 2026</p>
           </div>
         </div>
@@ -298,8 +317,18 @@ function App() {
         </div>
 
         <nav className="space-y-1 border-t border-white/10 pt-4">
-          <NavItem icon={<Database className="w-5 h-5" />} label="Knowledge Base" active />
-          <NavItem icon={<Lightbulb className="w-5 h-5" />} label="Example Queries" />
+          <NavItem
+            icon={<Database className="w-5 h-5" />}
+            label="Knowledge Base"
+            active={view === 'chat'}
+            onClick={() => setView('chat')}
+          />
+          <NavItem
+            icon={<Lightbulb className="w-5 h-5" />}
+            label="Example Queries"
+            active={view === 'examples'}
+            onClick={() => setView('examples')}
+          />
           <NavItem icon={<ShieldCheck className="w-5 h-5" />} label="Compliance Logs" />
           <NavItem icon={<FileText className="w-5 h-5" />} label="Documentation" />
         </nav>
@@ -316,7 +345,13 @@ function App() {
           <div className="flex items-center gap-8">
             <h2 className="text-xl font-bold text-mint">FundQuest AI</h2>
             <nav className="flex items-center gap-6 text-sm text-white/60">
-              <span className="hover:text-white cursor-pointer">Market Data</span>
+              <button
+                type="button"
+                onClick={() => setView('market')}
+                className={view === 'market' ? 'text-mint' : 'hover:text-white'}
+              >
+                Market Data
+              </button>
               <span className="hover:text-white cursor-pointer">Portfolio</span>
               <span className="hover:text-white cursor-pointer">Disclosures</span>
             </nav>
@@ -345,17 +380,37 @@ function App() {
           ref={scrollRef}
           className="flex-1 overflow-y-auto p-8 space-y-8 scroll-smooth"
         >
-          {messages.length === 0 && (
-            <div className="h-full flex flex-col items-center justify-center text-center opacity-40">
-              <Bot className="w-16 h-16 mb-4 text-mint" />
+          {view === 'market' && (
+            <MarketBoard onAsk={(text) => handleSend(null, text)} />
+          )}
+
+          {view === 'examples' && (
+            <ExampleList onAsk={(text) => handleSend(null, text)} />
+          )}
+
+          {view === 'chat' && messages.length === 0 && (
+            <div className="h-full flex flex-col items-center justify-center text-center">
+              <Bot className="w-16 h-16 mb-4 text-mint opacity-80" />
               <h3 className="text-xl font-bold">How can I help you today?</h3>
-              <p className="max-w-md">
+              <p className="max-w-md text-white/50 mt-2">
                 Ask about mutual fund expense ratios, exit loads, or manager details.
               </p>
+              <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-2xl text-left">
+                {EXAMPLE_QUERIES.slice(0, 4).map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => handleSend(null, item)}
+                    className="px-4 py-3 rounded-xl border border-white/10 bg-white/5 text-sm text-white/80 hover:border-mint/40 hover:text-white text-left"
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
-          {messages.map((msg, idx) => (
+          {view === 'chat' && messages.map((msg, idx) => (
             <div
               key={idx}
               className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -486,15 +541,77 @@ function App() {
   );
 }
 
-function NavItem({ icon, label, active = false }) {
+function NavItem({ icon, label, active = false, onClick }) {
   return (
-    <div
-      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all ${
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all text-left ${
         active ? 'bg-white/10 text-white' : 'text-white/40 hover:text-white hover:bg-white/5'
       }`}
     >
       {icon}
       <span className="text-sm font-medium">{label}</span>
+    </button>
+  );
+}
+
+function ExampleList({ onAsk }) {
+  return (
+    <div className="max-w-3xl mx-auto">
+      <h3 className="text-xl font-bold mb-2">Example queries</h3>
+      <p className="text-sm text-white/50 mb-6">
+        Select a question to run it against the fund fact base.
+      </p>
+      <div className="space-y-3">
+        {EXAMPLE_QUERIES.map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => onAsk(item)}
+            className="w-full text-left px-5 py-4 rounded-2xl border border-white/10 bg-card hover:border-mint/40"
+          >
+            <span className="text-sm text-white/80">{item}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MarketBoard({ onAsk }) {
+  return (
+    <div className="max-w-5xl mx-auto">
+      <h3 className="text-xl font-bold mb-2">Market snapshot</h3>
+      <p className="text-sm text-white/50 mb-6">
+        Latest stored NAV and expense ratio for the five covered HDFC funds.
+      </p>
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {MARKET_SNAPSHOT.map((item) => (
+          <button
+            key={item.fund}
+            type="button"
+            onClick={() => onAsk(`What is the NAV of ${item.fund}?`)}
+            className="text-left bg-card border border-white/10 rounded-2xl p-5 hover:border-mint/40"
+          >
+            <p className="text-sm font-semibold mb-4">{item.fund}</p>
+            <div className="grid grid-cols-3 gap-3">
+              <Stat label="NAV" value={item.nav} />
+              <Stat label="Expense" value={item.expense} />
+              <Stat label="Risk" value={item.risk} />
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value }) {
+  return (
+    <div>
+      <span className="block text-[10px] uppercase text-white/40 mb-1">{label}</span>
+      <span className="text-sm font-bold text-mint">{value}</span>
     </div>
   );
 }
