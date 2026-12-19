@@ -7,16 +7,14 @@ import {
   ShieldCheck,
   FileText,
   HelpCircle,
-  LogOut,
   AlertTriangle,
-  Bell,
-  Settings,
-  Paperclip,
-  Mic,
   SendHorizontal,
   Bot,
   X,
 } from 'lucide-react';
+
+const PUBLIC_API_URL = 'https://fundquest-api.onrender.com';
+const MAX_QUERY_LENGTH = 500;
 
 function createSession() {
   return {
@@ -84,10 +82,10 @@ function App() {
   }, [messages, activeSessionId]);
 
   const getApiUrl = () => {
-    const url = import.meta.env.VITE_API_URL?.replace(/\/$/, '');
-    if (url) return url;
-    if (import.meta.env.DEV) return 'http://localhost:8000';
-    return null;
+    const configured = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || '';
+    if (import.meta.env.DEV) return configured || 'http://localhost:8000';
+    if (!configured || /railway\.app/i.test(configured)) return PUBLIC_API_URL;
+    return configured;
   };
 
   const handleNewAnalysis = () => {
@@ -118,6 +116,18 @@ function App() {
     if (e && e.preventDefault) e.preventDefault();
     const currentQuery = (typeof presetQuery === 'string' ? presetQuery : query).trim();
     if (!currentQuery || loading) return;
+    if (currentQuery.length > MAX_QUERY_LENGTH) {
+      updateActiveSession((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: 'Please keep your question under 500 characters.',
+          isError: true,
+          showSource: false,
+        },
+      ]);
+      return;
+    }
 
     setView('chat');
     const userMsg = { role: 'user', content: currentQuery };
@@ -164,7 +174,7 @@ function App() {
         const detail =
           typeof data?.detail === 'string'
             ? data.detail
-            : data?.error || 'The service returned an error.';
+            : 'The assistant is temporarily unavailable. Please try again in a few minutes.';
         throw new Error(detail);
       }
 
@@ -228,12 +238,11 @@ function App() {
       ]);
     } catch (err) {
       console.error('Chat request failed:', err);
-      const isConfig = !import.meta.env.VITE_API_URL && !import.meta.env.DEV;
-      const message = isConfig
-        ? 'The assistant is temporarily unavailable. Please try again in a few minutes.'
-        : err instanceof Error &&
-            err.message &&
-            !err.message.includes('Failed to fetch')
+      const message =
+        err instanceof Error &&
+        err.message &&
+        !err.message.includes('Failed to fetch') &&
+        !/^Error:/i.test(err.message)
           ? err.message
           : 'The assistant is temporarily unavailable. Please try again in a few minutes.';
 
@@ -335,7 +344,6 @@ function App() {
 
         <div className="pt-4 border-t border-white/10 space-y-1 mt-4">
           <NavItem icon={<HelpCircle className="w-5 h-5" />} label="Support" />
-          <NavItem icon={<LogOut className="w-5 h-5" />} label="Sign Out" />
         </div>
       </aside>
 
@@ -364,15 +372,7 @@ function App() {
                 FACTS-ONLY MODE ACTIVE
               </span>
             </div>
-            <Bell className="w-5 h-5 text-white/60 hover:text-white cursor-pointer" />
-            <Settings className="w-5 h-5 text-white/60 hover:text-white cursor-pointer" />
-            <HelpCircle className="w-5 h-5 text-white/60 hover:text-white cursor-pointer" />
-            <div className="w-8 h-8 rounded-full bg-mint/20 border border-mint/40 overflow-hidden">
-              <img
-                src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix"
-                alt="avatar"
-              />
-            </div>
+            <HelpCircle className="w-5 h-5 text-white/60" />
           </div>
         </header>
 
@@ -508,25 +508,14 @@ function App() {
             onSubmit={handleSend}
             className="glass-morphism rounded-2xl p-2 flex items-center gap-2 shadow-2xl"
           >
-            <button
-              type="button"
-              className="p-3 text-white/40 hover:text-white transition-colors"
-            >
-              <Paperclip className="w-5 h-5" />
-            </button>
             <input
               type="text"
               value={query}
+              maxLength={MAX_QUERY_LENGTH}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Ask about expense ratios, fund performance, or compliance..."
               className="flex-1 bg-transparent border-none outline-none text-sm px-2 text-white placeholder:text-white/20"
             />
-            <button
-              type="button"
-              className="p-3 text-white/40 hover:text-white transition-colors"
-            >
-              <Mic className="w-5 h-5" />
-            </button>
             <button
               type="submit"
               disabled={loading}
